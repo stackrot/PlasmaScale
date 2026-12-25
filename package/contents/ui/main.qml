@@ -108,6 +108,22 @@ PlasmoidItem {
         return Math.floor(seconds / 86400) + "d ago";
     }
 
+    function connectionText(device) {
+        let path = "idle";
+        if (device.active) {
+            if (device.curAddr)
+                path = "direct";
+            else if (device.peerRelay)
+                path = "peer relay";
+            else
+                path = device.relay ? "relay (" + device.relay + ")" : "active";
+        }
+        if (!isRealTime(device.lastHandshake))
+            return path;
+
+        return path + ", handshake " + relativeTime(device.lastHandshake);
+    }
+
     function formatBytes(bytes) {
         let amount = bytes || 0;
         if (amount < 1024)
@@ -236,6 +252,10 @@ PlasmoidItem {
                         "online": !!peer.Online,
                         "rx": peer.RxBytes || 0,
                         "tx": peer.TxBytes || 0,
+                        "active": !!peer.Active,
+                        "curAddr": peer.CurAddr || "",
+                        "relay": peer.Relay || "",
+                        "peerRelay": peer.PeerRelay || "",
                         "lastHandshake": peer.LastHandshake || "",
                         "lastSeen": peer.LastSeen || "",
                         "exitOption": !!peer.ExitNodeOption,
@@ -711,7 +731,7 @@ PlasmoidItem {
 
                                     PlasmaComponents.Label {
                                         font: Kirigami.Theme.smallFont
-                                        text: devDelegate.device.online ? (root.isRealTime(devDelegate.device.lastHandshake) ? "direct, " + root.relativeTime(devDelegate.device.lastHandshake) : "no direct connection") : (root.isRealTime(devDelegate.device.lastSeen) ? root.relativeTime(devDelegate.device.lastSeen) : "—")
+                                        text: devDelegate.device.online ? root.connectionText(devDelegate.device) : (root.isRealTime(devDelegate.device.lastSeen) ? root.relativeTime(devDelegate.device.lastSeen) : "—")
                                     }
 
                                     PlasmaComponents.Label {
