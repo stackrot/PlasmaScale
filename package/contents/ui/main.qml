@@ -18,6 +18,8 @@ PlasmoidItem {
     property var exitNodes: []
     property var activeExitNode: null
     property bool exitNodeActive: activeExitNode !== null
+    property var openDevices: ({
+    })
     property string lastError: ""
     property bool pendingAction: false
     property bool refreshing: false
@@ -156,6 +158,30 @@ PlasmoidItem {
         runAction("tailscale set --exit-node=");
     }
 
+    function toggleDevice(id) {
+        const toggled = Object.assign({
+        }, openDevices);
+        toggled[id] = !toggled[id];
+        openDevices = toggled;
+    }
+
+    // Assigning a new array as a view's model rebuilds every row and scrolls
+    // to the top, so the device view is given rows that outlive a refresh.
+    function setDevices(updated) {
+        if (deviceRows.count > updated.length)
+            deviceRows.remove(updated.length, deviceRows.count - updated.length);
+
+        devices = updated;
+        while (deviceRows.count < updated.length)
+            deviceRows.append({
+            });
+    }
+
+    function setExitNodes(updated) {
+        if (JSON.stringify(updated) !== JSON.stringify(exitNodes))
+            exitNodes = updated;
+    }
+
     function parseStatus(text) {
         try {
             const status = JSON.parse(text);
@@ -275,8 +301,8 @@ PlasmoidItem {
 
                 return first.city.localeCompare(second.city);
             });
-            devices = parsedDevices;
-            exitNodes = parsedExits;
+            setDevices(parsedDevices);
+            setExitNodes(parsedExits);
             activeExitNode = activeExit;
             lastError = "";
         } catch (e) {
@@ -325,6 +351,10 @@ PlasmoidItem {
                 }
             }
         }
+    }
+
+    ListModel {
+        id: deviceRows
     }
 
     Timer {
@@ -530,7 +560,7 @@ PlasmoidItem {
                         id: devList
 
                         clip: true
-                        model: root.devices
+                        model: deviceRows
                         spacing: 0
 
                         PlasmaExtras.PlaceholderMessage {
@@ -544,7 +574,10 @@ PlasmoidItem {
                         delegate: Item {
                             id: devDelegate
 
-                            property bool open: false
+                            required property int index
+                            readonly property var device: root.devices[index] || ({
+                            })
+                            readonly property bool open: !!root.openDevices[device.id]
 
                             width: ListView.view.width
                             implicitHeight: devCol.implicitHeight + Kirigami.Units.smallSpacing * 2
@@ -561,7 +594,7 @@ PlasmoidItem {
 
                                 anchors.fill: parent
                                 hoverEnabled: true
-                                onClicked: devDelegate.open = !devDelegate.open
+                                onClicked: root.toggleDevice(devDelegate.device.id)
                             }
 
                             ColumnLayout {
@@ -581,24 +614,24 @@ PlasmoidItem {
                                         Layout.preferredWidth: Kirigami.Units.smallSpacing * 1.4
                                         Layout.preferredHeight: Kirigami.Units.smallSpacing * 1.4
                                         radius: width / 2
-                                        color: modelData.online ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.disabledTextColor
+                                        color: devDelegate.device.online ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.disabledTextColor
                                     }
 
                                     Kirigami.Icon {
-                                        source: root.osIcon(modelData.os)
+                                        source: root.osIcon(devDelegate.device.os)
                                         Layout.preferredWidth: Kirigami.Units.iconSizes.small
                                         Layout.preferredHeight: Kirigami.Units.iconSizes.small
-                                        opacity: modelData.online ? 1 : 0.5
+                                        opacity: devDelegate.device.online ? 1 : 0.5
                                     }
 
                                     PlasmaComponents.Label {
-                                        text: modelData.hostname
+                                        text: devDelegate.device.hostname || ""
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
                                     }
 
                                     PlasmaComponents.Label {
-                                        text: modelData.ip
+                                        text: devDelegate.device.ip || ""
                                         font: Kirigami.Theme.smallFont
                                         opacity: 0.6
                                     }
@@ -627,7 +660,7 @@ PlasmoidItem {
                                     }
 
                                     PlasmaComponents.Label {
-                                        text: modelData.os || "—"
+                                        text: devDelegate.device.os || "—"
                                         font: Kirigami.Theme.smallFont
                                     }
 
@@ -638,7 +671,7 @@ PlasmoidItem {
                                     }
 
                                     PlasmaComponents.Label {
-                                        text: modelData.dns || "—"
+                                        text: devDelegate.device.dns || "—"
                                         font: Kirigami.Theme.smallFont
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
@@ -652,21 +685,21 @@ PlasmoidItem {
                                     }
 
                                     PlasmaComponents.Label {
-                                        text: (modelData.ips || []).join("\n") || "—"
+                                        text: (devDelegate.device.ips || []).join("\n") || "—"
                                         font: Kirigami.Theme.smallFont
                                         Layout.fillWidth: true
                                         wrapMode: Text.WrapAnywhere
                                     }
 
                                     PlasmaComponents.Label {
-                                        text: modelData.online ? "Connection" : "Last seen"
+                                        text: devDelegate.device.online ? "Connection" : "Last seen"
                                         opacity: 0.6
                                         font: Kirigami.Theme.smallFont
                                     }
 
                                     PlasmaComponents.Label {
                                         font: Kirigami.Theme.smallFont
-                                        text: modelData.online ? (root.isRealTime(modelData.lastHandshake) ? "direct, " + root.relativeTime(modelData.lastHandshake) : "no direct connection") : (root.isRealTime(modelData.lastSeen) ? root.relativeTime(modelData.lastSeen) : "—")
+                                        text: devDelegate.device.online ? (root.isRealTime(devDelegate.device.lastHandshake) ? "direct, " + root.relativeTime(devDelegate.device.lastHandshake) : "no direct connection") : (root.isRealTime(devDelegate.device.lastSeen) ? root.relativeTime(devDelegate.device.lastSeen) : "—")
                                     }
 
                                     PlasmaComponents.Label {
@@ -676,7 +709,7 @@ PlasmoidItem {
                                     }
 
                                     PlasmaComponents.Label {
-                                        text: "↓ " + root.formatBytes(modelData.rx) + "   ↑ " + root.formatBytes(modelData.tx)
+                                        text: "↓ " + root.formatBytes(devDelegate.device.rx) + "   ↑ " + root.formatBytes(devDelegate.device.tx)
                                         font: Kirigami.Theme.smallFont
                                     }
 
@@ -690,16 +723,16 @@ PlasmoidItem {
                                             text: "Copy IP"
                                             icon.name: "edit-copy"
                                             flat: true
-                                            onClicked: root.copyText(modelData.ip)
+                                            onClicked: root.copyText(devDelegate.device.ip)
                                         }
 
                                         PlasmaComponents.Button {
-                                            visible: modelData.exitOption
-                                            text: modelData.isExit ? "Active exit node" : "Use as exit node"
+                                            visible: !!devDelegate.device.exitOption
+                                            text: devDelegate.device.isExit ? "Active exit node" : "Use as exit node"
                                             icon.name: "network-vpn"
                                             flat: true
-                                            enabled: !modelData.isExit && !root.pendingAction
-                                            onClicked: root.setExit(modelData.ip)
+                                            enabled: !devDelegate.device.isExit && !root.pendingAction
+                                            onClicked: root.setExit(devDelegate.device.ip)
                                         }
 
                                     }
