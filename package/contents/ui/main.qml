@@ -20,7 +20,8 @@ PlasmoidItem {
     property bool exitNodeActive: activeExitNode !== null
     property var openDevices: ({
     })
-    property string lastError: ""
+    property string statusError: ""
+    property string actionError: ""
     property bool pendingAction: false
     property bool refreshing: false
     readonly property bool running: backendState === "Running"
@@ -133,7 +134,7 @@ PlasmoidItem {
             return false;
 
         pendingAction = true;
-        lastError = "";
+        actionError = "";
         executable.exec(command);
         return true;
     }
@@ -148,7 +149,7 @@ PlasmoidItem {
 
     function setExit(ip) {
         if (!/^[0-9a-fA-F:.]+$/.test(ip)) {
-            lastError = "Invalid exit node address";
+            actionError = "Invalid exit node address";
             return false;
         }
         return runAction("tailscale set --exit-node=" + ip);
@@ -304,9 +305,9 @@ PlasmoidItem {
             setDevices(parsedDevices);
             setExitNodes(parsedExits);
             activeExitNode = activeExit;
-            lastError = "";
+            statusError = "";
         } catch (e) {
-            lastError = "Parse error: " + e;
+            statusError = "Parse error: " + e;
         }
     }
 
@@ -316,6 +317,11 @@ PlasmoidItem {
         clipHelper.copy();
     }
 
+    // A failed Connect no longer matters once the connection is up.
+    onRunningChanged: {
+        if (running)
+            actionError = "";
+    }
     Plasmoid.icon: running ? "network-vpn" : "network-disconnect"
     Plasmoid.status: backendState === "NeedsLogin" ? PlasmaCore.Types.NeedsAttentionStatus : running ? PlasmaCore.Types.ActiveStatus : PlasmaCore.Types.PassiveStatus
     toolTipMainText: "Tailscale"
@@ -340,15 +346,13 @@ PlasmoidItem {
                 if (code === 0)
                     root.parseStatus(output);
                 else
-                    root.lastError = (errorOutput && errorOutput.trim()) || "tailscale status failed";
+                    root.statusError = (errorOutput && errorOutput.trim()) || "tailscale status failed";
             } else {
                 root.pendingAction = false;
-                if (code === 0) {
-                    root.lastError = "";
+                if (code === 0)
                     root.refresh();
-                } else {
-                    root.lastError = (errorOutput && errorOutput.trim()) || "Command failed";
-                }
+                else
+                    root.actionError = (errorOutput && errorOutput.trim()) || "Command failed";
             }
         }
     }
@@ -490,9 +494,9 @@ PlasmoidItem {
             }
 
             PlasmaComponents.Label {
-                visible: root.lastError !== ""
+                visible: text !== ""
                 Layout.fillWidth: true
-                text: root.lastError
+                text: [root.actionError, root.statusError].filter(Boolean).join("\n")
                 color: Kirigami.Theme.negativeTextColor
                 font: Kirigami.Theme.smallFont
                 wrapMode: Text.WordWrap
