@@ -183,6 +183,14 @@ PlasmoidItem {
             exitNodes = updated;
     }
 
+    function statusFailed(message) {
+        backendState = "Unknown";
+        setDevices([]);
+        setExitNodes([]);
+        activeExitNode = null;
+        statusError = message;
+    }
+
     function parseStatus(text) {
         try {
             const status = JSON.parse(text);
@@ -307,7 +315,7 @@ PlasmoidItem {
             activeExitNode = activeExit;
             statusError = "";
         } catch (e) {
-            statusError = "Parse error: " + e;
+            statusFailed("Parse error: " + e);
         }
     }
 
@@ -346,7 +354,7 @@ PlasmoidItem {
                 if (code === 0)
                     root.parseStatus(output);
                 else
-                    root.statusError = (errorOutput && errorOutput.trim()) || "tailscale status failed";
+                    root.statusFailed((errorOutput && errorOutput.trim()) || "tailscale status failed");
             } else {
                 root.pendingAction = false;
                 if (code === 0)
