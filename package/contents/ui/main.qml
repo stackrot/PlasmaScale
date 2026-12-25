@@ -20,11 +20,13 @@ PlasmoidItem {
     property bool exitNodeActive: activeExitNode !== null
     property var openDevices: ({
     })
+    property string authUrl: ""
     property string statusError: ""
     property string actionError: ""
     property bool pendingAction: false
     property bool refreshing: false
     readonly property bool running: backendState === "Running"
+    readonly property bool loginReady: backendState === "NeedsLogin" && authUrl !== ""
 
     function flag(countryCode) {
         if (!countryCode || countryCode.length !== 2)
@@ -155,8 +157,16 @@ PlasmoidItem {
         return true;
     }
 
+    // A stopped "tailscale up" has already printed any login or approval link.
+    function timeoutText(errorOutput) {
+        const notice = (errorOutput || "").replace(/context canceled\s*$/, "").trim();
+        return notice || "Tailscale did not connect within 10 seconds";
+    }
+
     function tsUp() {
-        runAction("tailscale up");
+        // "tailscale up" waits for ever for a login. Its own --timeout flag
+        // would stop it reusing the saved settings when merely disconnected.
+        runAction("timeout 10 tailscale up");
     }
 
     function tsDown() {
@@ -201,6 +211,7 @@ PlasmoidItem {
 
     function statusFailed(message) {
         backendState = "Unknown";
+        authUrl = "";
         setDevices([]);
         setExitNodes([]);
         activeExitNode = null;
@@ -211,6 +222,7 @@ PlasmoidItem {
         try {
             const status = JSON.parse(text);
             backendState = status.BackendState || "Unknown";
+            authUrl = /^https?:\/\//.test(status.AuthURL) ? status.AuthURL : "";
             const localNode = status.Self || {
             };
             selfNode = {
@@ -377,10 +389,11 @@ PlasmoidItem {
                     root.statusFailed((errorOutput && errorOutput.trim()) || "tailscale status failed");
             } else {
                 root.pendingAction = false;
-                if (code === 0)
-                    root.refresh();
-                else
+                if (code === 124)
+                    root.actionError = root.loginReady ? "" : root.timeoutText(errorOutput);
+                else if (code !== 0)
                     root.actionError = (errorOutput && errorOutput.trim()) || "Command failed";
+                root.refresh();
             }
         }
     }
@@ -519,6 +532,14 @@ PlasmoidItem {
                     onClicked: root.running ? root.tsDown() : root.tsUp()
                 }
 
+            }
+
+            PlasmaComponents.Button {
+                visible: root.loginReady
+                Layout.fillWidth: true
+                text: "Log in to Tailscale"
+                icon.name: "internet-web-browser"
+                onClicked: Qt.openUrlExternally(root.authUrl)
             }
 
             PlasmaComponents.Label {

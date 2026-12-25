@@ -62,11 +62,13 @@ PlasmaScale invokes only the local Tailscale CLI:
 
 ```text
 tailscale status --json
-tailscale up
+timeout 10 tailscale up
 tailscale down
 tailscale set --exit-node=ADDRESS
 tailscale set --exit-node=
 ```
+
+If Tailscale needs a login, press **Connect**, then **Log in to Tailscale** to open the login page in your browser. If Connect shows an error about non-default flags instead, run the `tailscale up` command from that error in a terminal.
 
 No Tailscale credentials or status data leave the machine.
 
