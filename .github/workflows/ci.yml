@@ -1,6 +1,17 @@
 name: CI
 
 on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - .gitignore
+      - .github/ISSUE_TEMPLATE/**
+      - .github/dependabot.yml
+      - .github/workflows/claude-review.yml
+      - .github/workflows/claude.yml
+      - .github/workflows/notify.yml
+      - .github/workflows/pr-policy.yml
   pull_request:
   workflow_dispatch:
 
